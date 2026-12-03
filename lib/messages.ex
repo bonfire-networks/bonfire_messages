@@ -474,12 +474,6 @@ defmodule Bonfire.Messages do
 
   def filter(:messages_involving, _user_id, query), do: query
 
-  defp with_activity_and_tagged_joins(query) do
-    query
-    |> reusable_join(:left, [root], assoc(root, :activity), as: :activity)
-    |> reusable_join(:left, [activity: activity], assoc(activity, :tagged), as: :tagged)
-  end
-
   def filter(:messages_by_relationship, {current_user_id, :followed_only}, query)
       when is_binary(current_user_id) do
     # messages from users the current user follows
@@ -559,6 +553,12 @@ defmodule Bonfire.Messages do
     end
   end
 
+  defp with_activity_and_tagged_joins(query) do
+    query
+    |> reusable_join(:left, [root], assoc(root, :activity), as: :activity)
+    |> reusable_join(:left, [activity: activity], assoc(activity, :tagged), as: :tagged)
+  end
+
   @doc """
   Publishes an activity to the ActivityPub.
 
@@ -616,7 +616,11 @@ defmodule Bonfire.Messages do
         context,
         reply_to
       )
-      |> Bonfire.Files.ap_merge_media(e(message, :media, nil))
+      |> then(fn object ->
+        if files = Extend.maybe_module(Bonfire.Files),
+          do: files.ap_merge_media(object, e(message, :media, nil)),
+          else: object
+      end)
       |> Map.put("to", to)
 
     params = %{
