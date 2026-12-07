@@ -1,0 +1,20 @@
+#: extensions/bonfire_messages/lib/messages.ex:1
+#, elixir-autogen, elixir-format
+msgid "Delete this message"
+msgstr ""
+
+#: lib/integration.ex:11
+#: lib/integration.ex:11
+#, elixir-autogen, elixir-format
+msgid "Functionality for writing and reading private messages."
+msgstr ""
+
+#: lib/integration.ex:8
+#, elixir-autogen, elixir-format
+msgid "Messages"
+msgstr ""
+
+#: extensions/bonfire_messages/lib/messages.ex:1
+#, elixir-autogen, elixir-format
+msgid "message"
+msgstr ""
