@@ -2,8 +2,7 @@
 if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
   defmodule Bonfire.Messages.API.GraphQLTest do
     @moduledoc """
-    `my_conversations`, the reader's DM threads in GraphQL (team-docs/plans/masto-pure-mappers.md,
-    "Conversation mapper", unit 1). The Mastodon conversations API reads it from unit 2.
+    `my_conversations`, the reader's DM threads in GraphQL. The Mastodon conversations API reads it.
 
     Run with: just test extensions/bonfire_messages/test/api/messages_graphql_test.exs
     """
