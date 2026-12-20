@@ -91,7 +91,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     end
 
     @doc "Hide a conversation from the user's list (removes from inbox, not actual messages)."
-    def delete_conversation(%{"id" => thread_id}, conn) do
+    def delete_conversation(%{"id" => id}, conn) do
       current_user = conn.assigns[:current_user]
 
       if is_nil(current_user) do
@@ -102,7 +102,8 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         if inbox_feed_id do
           Bonfire.Social.FeedActivities.delete(
             feed_id: inbox_feed_id,
-            object_id: thread_id
+            # clients send the id of the latest message, and each message of the thread has its own inbox row
+            id: Bonfire.Social.Threads.ids_in_same_thread(id)
           )
         end
 
