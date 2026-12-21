@@ -94,8 +94,9 @@ defmodule Bonfire.Messages do
       is_list(to) and to != [] ->
         send_message(context, creator, attrs, to, verb_entries)
 
+      # nobody it is addressed to can receive it here, which a retry would not change: coded, so an incoming one ends its job as cancelled
       true ->
-        error("Could not find recipient.")
+        {:error, Bonfire.Fail.fail(:recipient_not_found)}
     end
   end
 
