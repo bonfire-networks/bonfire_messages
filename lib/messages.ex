@@ -434,10 +434,17 @@ defmodule Bonfire.Messages do
          opts,
          query
        ) do
-    # inner: DISTINCT ON (thread_id), IDs only, cursor-paginated with multiplied limit — no boundary check
-    inner =
+    # in its own subquery because a limit or cursor beside DISTINCT ON applies in thread order and before one message is picked per thread: old threads with a new reply went missing, and threads repeated on later pages
+    latest_ids =
       query
       |> query_filter(filters ++ [distinct: {:threads, &Threads.filter/3}])
+      |> repo().select_only_id()
+      |> repo().make_subquery()
+
+    # inner: IDs only, cursor-paginated with multiplied limit — no boundary check
+    inner =
+      query
+      |> join(:inner, [root], latest in ^latest_ids, on: latest.id == root.id)
       |> repo().build_deferred_inner_subquery([], opts)
 
     # outer: join back to the small window, apply boundary check on those rows only.

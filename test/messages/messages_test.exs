@@ -193,6 +193,79 @@ defmodule Bonfire.Messages.MessagesTest do
     refute Bonfire.Social.FeedLoader.feed_contains?(:local, message)
   end
 
+  describe "paging conversations by their newest message" do
+    setup do
+      me = Fake.fake_user!()
+      threads = for i <- 1..12, do: send_dm(me, Fake.fake_user!(), "thread #{i}")
+      {:ok, me: me, threads: threads}
+    end
+
+    test "a new reply brings the oldest conversation to the first page", %{
+      me: me,
+      threads: [oldest | _] = threads
+    } do
+      reply = send_dm(me, Fake.fake_user!(), "a new reply", oldest.id)
+
+      assert %{edges: edges} = Messages.list(me, nil, latest_in_threads: true, limit: 2)
+      assert Enum.map(edges, & &1.id) == [reply.id, List.last(threads).id]
+    end
+
+    test "paging to the end lists every conversation once, newest first", %{
+      me: me,
+      threads: threads
+    } do
+      sixth = Enum.at(threads, 5)
+      first_reply = send_dm(me, Fake.fake_user!(), "reply in the first", hd(threads).id)
+      sixth_reply = send_dm(me, Fake.fake_user!(), "reply in the sixth", sixth.id)
+
+      others = threads |> tl() |> List.delete(sixth) |> Enum.reverse() |> Enum.map(& &1.id)
+
+      assert all_pages(me) == [sixth_reply.id, first_reply.id | others]
+    end
+
+    test "paging back gives a conversation's newest message, not an earlier one", %{
+      me: me,
+      threads: threads
+    } do
+      first = hd(threads)
+      _earlier = send_dm(me, Fake.fake_user!(), "earlier reply", first.id)
+      newest = send_dm(me, Fake.fake_user!(), "newest reply", first.id)
+
+      assert %{edges: edges} =
+               Messages.list(me, nil,
+                 latest_in_threads: true,
+                 limit: 2,
+                 before: List.last(threads).id
+               )
+
+      assert Enum.map(edges, & &1.id) == [newest.id]
+    end
+
+    defp send_dm(from, to, body, reply_to_id \\ nil) do
+      {:ok, message} =
+        Messages.send(from, %{
+          to_circles: [to.id],
+          post_content: %{html_body: body},
+          reply_to_id: reply_to_id
+        })
+
+      message
+    end
+
+    # every id listed, page after page, stopping if the pages never end
+    defp all_pages(user, opts \\ [], pages_left \\ 20) when pages_left > 0 do
+      %{edges: edges, page_info: page_info} =
+        Messages.list(user, nil, [latest_in_threads: true, limit: 2] ++ opts)
+
+      ids = Enum.map(edges, & &1.id)
+
+      case page_info.end_cursor do
+        cursor when is_binary(cursor) -> ids ++ all_pages(user, [after: cursor], pages_left - 1)
+        _ -> ids
+      end
+    end
+  end
+
   describe "links in messages" do
     # renders stored content the same way `Bonfire.UI.Common.HtmlBodyLive` does
     defp as_rendered(html_body) do

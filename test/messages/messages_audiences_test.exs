@@ -79,6 +79,31 @@ defmodule Bonfire.Messages.MessagesAudiencesTest do
     end
   end
 
+  test "a conversation whose newest message is hidden shows its newest message that isn't", %{
+    me: me,
+    friend: friend,
+    stranger: stranger
+  } do
+    me = hiding(me, :not_followed)
+
+    {:ok, from_friend} =
+      Messages.send(friend, %{
+        to_circles: [me.id, stranger.id],
+        post_content: %{html_body: "a friend writes to both"}
+      })
+
+    {:ok, from_stranger} =
+      Messages.send(stranger, %{
+        to_circles: [me.id, friend.id],
+        reply_to_id: from_friend.id,
+        post_content: %{html_body: "a stranger replies"}
+      })
+
+    [_flat, threads] = listed(me)
+    assert from_friend.id in threads
+    refute from_stranger.id in threads
+  end
+
   test "hiding nobody leaves the hidden list empty", %{me: me} do
     for ids <- listed(me, hidden: true), do: assert(MapSet.size(ids) == 0)
   end

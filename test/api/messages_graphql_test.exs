@@ -93,6 +93,20 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       assert page_info(page) == %{"start_cursor" => oldest.id, "end_cursor" => nil}
     end
 
+    test "a conversation with a new reply is on the first page, and not on a later one", %{
+      viewer: viewer
+    } do
+      threads = for i <- 1..12, do: send_dm(Fake.fake_user!(), viewer, "<p>thread #{i}</p>")
+      first = hd(threads)
+      newest = List.last(threads)
+      reply = send_dm(viewer, Fake.fake_user!(), "<p>reply</p>", %{reply_to_id: first.id})
+
+      assert node_ids(nodes(run(viewer, %{"first" => 2}))) == [reply.id, newest.id]
+
+      rest = node_ids(nodes(run(viewer, %{"first" => 20, "after" => newest.id})))
+      assert rest == threads |> tl() |> Enum.drop(-1) |> Enum.reverse() |> Enum.map(& &1.id)
+    end
+
     @conversation_query """
     query ($id: ID!) {
       conversation(id: $id) {
