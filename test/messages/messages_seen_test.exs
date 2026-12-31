@@ -19,6 +19,7 @@ defmodule Bonfire.Messages.MessagesSeenTest do
   use Bonfire.Messages.DataCase, async: true
 
   alias Bonfire.Messages
+  alias Bonfire.Social.FeedActivities
   alias Bonfire.Social.Seen
   alias Bonfire.Social.Threads
   alias Bonfire.Me.Fake
@@ -44,6 +45,52 @@ defmodule Bonfire.Messages.MessagesSeenTest do
 
   defp thread_id(activity) do
     e(activity, :replied, :thread_id, nil) || id(e(activity, :object, nil))
+  end
+
+  describe "mark_thread_seen/2" do
+    setup do
+      receiver = Fake.fake_user!()
+      {sender, first} = send_message_to(receiver)
+
+      {:ok, reply} =
+        Messages.send(sender, %{
+          to_circles: [receiver.id],
+          post_content: %{html_body: "<p>follow-up</p>"},
+          reply_to_id: first.id
+        })
+
+      {_other_sender, elsewhere} = send_message_to(receiver)
+
+      assert FeedActivities.unseen_count(:inbox, current_user: receiver) == 3
+
+      {:ok, receiver: receiver, first: first, reply: reply, elsewhere: elsewhere}
+    end
+
+    test "marks every message of the conversation, its first one included, and no other conversation's",
+         %{receiver: receiver, first: first, reply: reply, elsewhere: elsewhere} do
+      Messages.mark_thread_seen(first.id, current_user: receiver)
+
+      assert Seen.seen?(receiver, first)
+      assert Seen.seen?(receiver, reply)
+      refute Seen.seen?(receiver, elsewhere)
+      assert FeedActivities.unseen_count(:inbox, current_user: receiver) == 1
+    end
+
+    test "tells the badges how many are left, only when something was marked", %{
+      receiver: receiver,
+      first: first
+    } do
+      inbox_id = receiver.character.inbox_id
+      :ok = Bonfire.Common.PubSub.subscribe("unseen_count:#{inbox_id}", current_user: receiver)
+
+      Messages.mark_thread_seen(first.id, current_user: receiver)
+
+      assert_receive {{Bonfire.Social.Feeds, :count_set}, %{feed_id: ^inbox_id, count: 1}}
+
+      Messages.mark_thread_seen(first.id, current_user: receiver)
+
+      refute_receive {{Bonfire.Social.Feeds, :count_set}, _}
+    end
   end
 
   describe "seen state in the message threads list" do

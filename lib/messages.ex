@@ -182,7 +182,6 @@ defmodule Bonfire.Messages do
   defp create(attrs, opts) do
     # we attempt to avoid entering the transaction as long as possible.
     changeset = changeset(:create, attrs, opts)
-    # |> info
     repo().transact_with(fn -> repo().insert(changeset) end)
   end
 
@@ -251,6 +250,28 @@ defmodule Bonfire.Messages do
     # ~> repo().maybe_preload(activity: [tags: [:character, profile: :icon]])
     ~> Objects.maybe_preload_activity_object(opts)
     |> ok()
+  end
+
+  @doc """
+  Marks the messages of a conversation in the current user's inbox as read, and tells their open pages how many unread messages are left.
+
+  ## Examples
+
+      > Bonfire.Messages.mark_thread_seen(thread_id, current_user: me)
+      2
+  """
+  def mark_thread_seen(thread_id, opts) do
+    inbox_id = Bonfire.Social.Feeds.my_feed_id(:inbox, current_user_required!(opts))
+    marked = FeedActivities.mark_thread_seen(inbox_id, thread_id, opts)
+
+    if is_integer(marked) and marked > 0,
+      do:
+        Bonfire.Social.LivePush.set_counter(
+          inbox_id,
+          FeedActivities.unseen_count(inbox_id, opts)
+        )
+
+    marked
   end
 
   @doc """
